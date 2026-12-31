@@ -210,4 +210,75 @@ describe('generateParquetBuffer', function () {
     assert.equal(reader.getRowCount(), rows.length);
     assert.deepEqual([...reader], rows);
   });
+
+  it('should encode BYTE_ARRAY and UTF8 statistics without length prefix in unsigned byte order', function () {
+    const schema = new parquet.ParquetSchema({
+      ascii: { type: 'UTF8' },
+      nonBmp: { type: 'UTF8' },
+      raw: { type: 'BYTE_ARRAY' },
+    });
+    const rows = [
+      { ascii: 'banana', nonBmp: '\u{1f680}', raw: Buffer.from([0x80]) },
+      { ascii: 'apple', nonBmp: '\u{ff00}', raw: Buffer.from([0xc2, 0x80]) },
+      { ascii: 'apple', nonBmp: '\u{ff00}', raw: Buffer.from([0xff]) },
+    ];
+
+    const writeBuf = new parquet.ParquetShredder.ParquetWriteBuffer(schema);
+    for (const row of rows) {
+      parquet.ParquetShredder.shredRecord(schema, row, writeBuf);
+    }
+    assert.deepEqual(
+      [...writeBuf.statistics.ascii.distinct_values],
+      ['banana', 'apple']
+    );
+
+    const buf = parquet.generateParquetBuffer(schema, rows);
+    const reader = parquet.ParquetBufferReader.openBuffer(buf);
+    const cols = reader.metadata.row_groups[0].columns;
+
+    assert.deepEqual(
+      cols[0].meta_data.statistics.min_value,
+      Buffer.from('apple')
+    );
+    assert.deepEqual(
+      cols[0].meta_data.statistics.max_value,
+      Buffer.from('banana')
+    );
+    assert.deepEqual(
+      cols[1].meta_data.statistics.min_value,
+      Buffer.from('\u{ff00}', 'utf8')
+    );
+    assert.deepEqual(
+      cols[1].meta_data.statistics.max_value,
+      Buffer.from('\u{1f680}', 'utf8')
+    );
+    assert.deepEqual(
+      cols[2].meta_data.statistics.min_value,
+      Buffer.from([0x80])
+    );
+    assert.deepEqual(
+      cols[2].meta_data.statistics.max_value,
+      Buffer.from([0xff])
+    );
+  });
+
+  it('should keep flushed BYTE_ARRAY statistics unchanged when caller mutates an ArrayBuffer', function () {
+    const schema = new parquet.ParquetSchema({
+      raw: { type: 'BYTE_ARRAY' },
+    });
+    const writer = parquet.ParquetBufferWriter.openBuffer(schema, {
+      rowGroupSize: 1,
+    });
+    const ab = new ArrayBuffer(1);
+    const view = new Uint8Array(ab);
+    view[0] = 0x61;
+
+    writer.appendRow({ raw: ab });
+    view[0] = 0x7a;
+
+    const reader = parquet.ParquetBufferReader.openBuffer(writer.toBuffer());
+    const stats = reader.metadata.row_groups[0].columns[0].meta_data.statistics;
+    assert.deepEqual(stats.min_value, Buffer.from([0x61]));
+    assert.deepEqual(stats.max_value, Buffer.from([0x61]));
+  });
 });

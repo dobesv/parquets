@@ -508,14 +508,8 @@ describe('Parquet', { timeout: 90000 }, function () {
       const nameStats = columnMetadata['name'][0].statistics;
       assert.equal(nameStats.distinct_count.toNumber(), 4);
       assert.equal(nameStats.null_count.toNumber(), 0);
-      const apples = Buffer.from('apples');
-      const applesLen = Buffer.alloc(4);
-      applesLen.writeUInt32LE(apples.length, 0);
-      assert.deepEqual(nameStats.min_value, Buffer.concat([applesLen, apples]));
-      const oranges = Buffer.from('oranges');
-      const orangesLen = Buffer.alloc(4);
-      orangesLen.writeUInt32LE(oranges.length, 0);
-      assert.deepEqual(nameStats.max_value, Buffer.concat([orangesLen, oranges]));
+      assert.deepEqual(nameStats.min_value, Buffer.from('apples'));
+      assert.deepEqual(nameStats.max_value, Buffer.from('oranges'));
 
       const quantityStats = columnMetadata['quantity'][0].statistics;
       assert.equal(quantityStats.distinct_count.toNumber(), 2);

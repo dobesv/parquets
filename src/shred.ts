@@ -203,13 +203,20 @@ function shredRecordFields(
             values[i]
         );
 
-        const svalue = Buffer.isBuffer(value) ? value.toString() : value;
+        const isBuf = Buffer.isBuffer(value);
+        const svalue = isBuf ? value.toString() : value;
 
-        if (stats.min === null || value < stats.min) {
+        if (
+          stats.min === null ||
+          (isBuf ? Buffer.compare(value, stats.min) < 0 : value < stats.min)
+        ) {
           stats.min = value;
         }
 
-        if (stats.max === null || value > stats.max) {
+        if (
+          stats.max === null ||
+          (isBuf ? Buffer.compare(value, stats.max) > 0 : value > stats.max)
+        ) {
           stats.max = value;
         }
 
