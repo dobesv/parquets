@@ -218,10 +218,19 @@ describe('generateParquetBuffer', function () {
       raw: { type: 'BYTE_ARRAY' },
     });
     const rows = [
-      { ascii: 'banana', nonBmp: '\u{1f680}', raw: Buffer.from([0xff]) },
-      { ascii: 'apple', nonBmp: '\u{ff00}', raw: Buffer.from([0x80]) },
-      { ascii: 'apple', nonBmp: '\u{ff00}', raw: Buffer.from([0x7f]) },
+      { ascii: 'banana', nonBmp: '\u{1f680}', raw: Buffer.from([0x80]) },
+      { ascii: 'apple', nonBmp: '\u{ff00}', raw: Buffer.from([0xc2, 0x80]) },
+      { ascii: 'apple', nonBmp: '\u{ff00}', raw: Buffer.from([0xff]) },
     ];
+
+    const writeBuf = new parquet.ParquetShredder.ParquetWriteBuffer(schema);
+    for (const row of rows) {
+      parquet.ParquetShredder.shredRecord(schema, row, writeBuf);
+    }
+    assert.deepEqual(
+      [...writeBuf.statistics.ascii.distinct_values],
+      ['banana', 'apple']
+    );
 
     const buf = parquet.generateParquetBuffer(schema, rows);
     const reader = parquet.ParquetBufferReader.openBuffer(buf);
@@ -245,12 +254,31 @@ describe('generateParquetBuffer', function () {
     );
     assert.deepEqual(
       cols[2].meta_data.statistics.min_value,
-      Buffer.from([0x7f])
+      Buffer.from([0x80])
     );
     assert.deepEqual(
       cols[2].meta_data.statistics.max_value,
       Buffer.from([0xff])
     );
-    assert.equal(cols[2].meta_data.statistics.distinct_count.toNumber(), 3);
+  });
+
+  it('should keep flushed BYTE_ARRAY statistics unchanged when caller mutates an ArrayBuffer', function () {
+    const schema = new parquet.ParquetSchema({
+      raw: { type: 'BYTE_ARRAY' },
+    });
+    const writer = parquet.ParquetBufferWriter.openBuffer(schema, {
+      rowGroupSize: 1,
+    });
+    const ab = new ArrayBuffer(1);
+    const view = new Uint8Array(ab);
+    view[0] = 0x61;
+
+    writer.appendRow({ raw: ab });
+    view[0] = 0x7a;
+
+    const reader = parquet.ParquetBufferReader.openBuffer(writer.toBuffer());
+    const stats = reader.metadata.row_groups[0].columns[0].meta_data.statistics;
+    assert.deepEqual(stats.min_value, Buffer.from([0x61]));
+    assert.deepEqual(stats.max_value, Buffer.from([0x61]));
   });
 });

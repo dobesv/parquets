@@ -204,7 +204,7 @@ function shredRecordFields(
         );
 
         const isBuf = Buffer.isBuffer(value);
-        const svalue = isBuf ? value.toString('hex') : value;
+        const svalue = isBuf ? value.toString() : value;
 
         if (
           stats.min === null ||
