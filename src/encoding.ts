@@ -339,6 +339,10 @@ function encodeValue(value: any, column: ParquetField): Buffer | undefined {
     return undefined;
   }
 
+  if (column.primitiveType === 'BYTE_ARRAY') {
+    return Buffer.isBuffer(value) ? value : Buffer.from(value);
+  }
+
   return plainEncode(column.primitiveType, [value], {
     typeLength: column.typeLength,
     bitWidth: column.typeLength,

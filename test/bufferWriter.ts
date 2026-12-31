@@ -210,4 +210,47 @@ describe('generateParquetBuffer', function () {
     assert.equal(reader.getRowCount(), rows.length);
     assert.deepEqual([...reader], rows);
   });
+
+  it('should encode BYTE_ARRAY and UTF8 statistics without length prefix in unsigned byte order', function () {
+    const schema = new parquet.ParquetSchema({
+      ascii: { type: 'UTF8' },
+      nonBmp: { type: 'UTF8' },
+      raw: { type: 'BYTE_ARRAY' },
+    });
+    const rows = [
+      { ascii: 'banana', nonBmp: '\u{1f680}', raw: Buffer.from([0xff]) },
+      { ascii: 'apple', nonBmp: '\u{ff00}', raw: Buffer.from([0x80]) },
+      { ascii: 'apple', nonBmp: '\u{ff00}', raw: Buffer.from([0x7f]) },
+    ];
+
+    const buf = parquet.generateParquetBuffer(schema, rows);
+    const reader = parquet.ParquetBufferReader.openBuffer(buf);
+    const cols = reader.metadata.row_groups[0].columns;
+
+    assert.deepEqual(
+      cols[0].meta_data.statistics.min_value,
+      Buffer.from('apple')
+    );
+    assert.deepEqual(
+      cols[0].meta_data.statistics.max_value,
+      Buffer.from('banana')
+    );
+    assert.deepEqual(
+      cols[1].meta_data.statistics.min_value,
+      Buffer.from('\u{ff00}', 'utf8')
+    );
+    assert.deepEqual(
+      cols[1].meta_data.statistics.max_value,
+      Buffer.from('\u{1f680}', 'utf8')
+    );
+    assert.deepEqual(
+      cols[2].meta_data.statistics.min_value,
+      Buffer.from([0x7f])
+    );
+    assert.deepEqual(
+      cols[2].meta_data.statistics.max_value,
+      Buffer.from([0xff])
+    );
+    assert.equal(cols[2].meta_data.statistics.distinct_count.toNumber(), 3);
+  });
 });
